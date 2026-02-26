@@ -1,0 +1,38 @@
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+dist/
+build/
+eggs/
+*.egg
+.Python
+
+# ===== Environment =====
+.env
+.env.local
+.env.*.local
+.venv/
+venv/
+ENV/
+
+# ===== IDE =====
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# ===== Project specific =====
+migrate_to_atlas.py
+check_db.py
+test_*.py
+start_server.ps1
+error.log
+openapi.json
+__pycache__/
+*.pyc

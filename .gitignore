@@ -1,0 +1,24 @@
+# Ignore EVERYTHING in root by default
+/*
+
+# Only allow these two folders
+!backend/
+!smart-rehab-/
+
+# Keep this gitignore itself
+!.gitignore
+!README.md
+
+# Global ignores (apply inside folders too)
+__pycache__/
+*.pyc
+node_modules/
+.env
+.env.local
+.env.*.local
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+dist/
+.dist/
