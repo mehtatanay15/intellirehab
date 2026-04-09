@@ -24,11 +24,5 @@ class Settings(BaseSettings):
 settings = Settings()
 
 # Dynamically add the deployed frontend URL to CORS origins
-if settings.FRONTEND_URL:
-    # Handle potentially comma-separated URLs or single URL
-    urls = [url.strip().rstrip('/') for url in settings.FRONTEND_URL.split(',')]
-    for url in urls:
-        if url and url not in settings.BACKEND_CORS_ORIGINS:
-            settings.BACKEND_CORS_ORIGINS.append(url)
-            # Also add version with trailing slash just in case, though rstrip is usually safer
-            settings.BACKEND_CORS_ORIGINS.append(f"{url}/")
+if settings.FRONTEND_URL and settings.FRONTEND_URL not in settings.BACKEND_CORS_ORIGINS:
+    settings.BACKEND_CORS_ORIGINS.append(settings.FRONTEND_URL)
