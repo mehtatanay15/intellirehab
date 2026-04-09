@@ -42,7 +42,7 @@ MODEL_NAME = "yolo11n-pose.pt"
 MIN_CONF = 0.3
 INFER_IMGSZ = 640
 WINDOW_TITLE = "PhysioAI - Live Exercise Tracking"
-GROQ_MODEL = get_groq_model()
+GROQ_MODEL = get_groq_model("llama-3.1-8b-instant")
 GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
 
 KP_NOSE = 0
@@ -318,29 +318,44 @@ def build_deterministic_deviation_report(exercise, template, live_angles, local_
     }
 
 
-def build_llm_prompt(report, side):
+def build_llm_prompt(report, side, user_angles, template):
     lines = "\n".join(f"- {line}" for line in report["deviation_lines"])
+
+    # Sample both sequences so LLM can see the actual trajectory shape
+    def sample_seq(seq, n=25):
+        if not seq:
+            return []
+        step = max(1, len(seq) // n)
+        return [round(float(v), 1) for v in seq[::step][:n]]
+
+    user_sample = sample_seq(user_angles)
+    tmpl_sample = sample_seq(template)
+
     return (
-        "You are a physiotherapy coach for a gamified rehab app.\n"
-        "Important: Do NOT calculate or change any scores. Scores are final and already computed by deterministic math.\n"
-        "Use only the provided metrics to generate concise coaching feedback.\n"
-        "Return strict JSON with keys: title, verdict, summary, strengths, issues, next_step, coach_note.\n\n"
-        f"Exercise: {report['exercise']}\n"
-        f"Side: {side}\n"
-        f"Final score (fixed): {report['score']}\n"
-        f"Shape score (fixed): {report['shape_score']}\n"
-        f"Verdict (fixed): {report['verdict']}\n"
-        f"Verdict reason: {report['verdict_reason']}\n"
-        f"Template frames: {report['template_length']}\n"
-        f"Live frames: {report['live_length']}\n"
-        f"DTW distance: {report['dtw_distance']:.2f}\n"
-        f"Normalized DTW: {report['normalized_dtw_distance']:.2f}\n"
-        "Deterministic deviations:\n"
+        "You are an expert physiotherapy coach analyzing rehabilitation exercise data.\n"
+        "You receive the ACTUAL joint angle trajectory from a patient and a reference template.\n"
+        "Your job is to give a comprehensive physiotherapy assessment and assign an accurate score.\n"
+        "Return STRICT JSON with these keys: title, score, verdict, summary, strengths, issues, next_step, coach_note.\n"
+        "- score: integer 0-100 (your physiotherapy assessment, not just DTW math)\n"
+        "- verdict: 'PROPER' if score >= 55, else 'NEEDS WORK'\n"
+        "- summary: <= 25 words\n"
+        "- strengths: list of 2-3 positive observations\n"
+        "- issues: list of 1-2 corrections (empty list if PROPER)\n"
+        "- next_step: <= 16 words\n"
+        "- coach_note: one short sentence of encouragement\n\n"
+        f"Exercise: {report['exercise']}  |  Side: {side}\n"
+        f"DTW reference score: {report['score']}/100  |  DTW verdict: {report['verdict']}\n\n"
+        f"Patient live angle trajectory (deg, sampled): {user_sample}\n"
+        f"Reference template trajectory (deg, sampled): {tmpl_sample}\n\n"
+        "Key metrics computed from the trajectories:\n"
         f"{lines}\n\n"
-        "Behavioral rules:\n"
-        "1) If verdict is PROPER, keep tone encouraging and mention one optimization tip.\n"
-        "2) If verdict is NEEDS WORK, mention the two most impactful corrections.\n"
-        "3) Keep summary <= 22 words and next_step <= 16 words.\n"
+        "Physiotherapy scoring rules:\n"
+        "1. If patient peak > template peak, they have EXCELLENT range of motion — reward this.\n"
+        "2. Assess whether the trajectory SHAPE (up-down pattern) matches the template.\n"
+        "3. If the shape is similar (both rise and fall at similar phases), give higher score.\n"
+        "4. Penalize if the patient barely moved or moved in a completely wrong pattern.\n"
+        "5. score >= 75 → PROPER, 55-74 → borderline PROPER, < 55 → NEEDS WORK.\n"
+        "6. The DTW score is a REFERENCE — you can override it using your clinical judgment.\n"
     )
 
 
@@ -351,7 +366,9 @@ def build_llm_payload(exercise, side, template, live_angles, local_result):
         "exercise": exercise_label,
         "side": side,
         "deterministic_report": report,
-        "llm_prompt": build_llm_prompt(report, side),
+        "live_angles": live_angles,
+        "template": template,
+        "llm_prompt": build_llm_prompt(report, side, live_angles, template),
     }
 
 
@@ -391,18 +408,16 @@ def call_groq_for_feedback(payload):
         return fallback_llm_summary(payload)
 
     system_prompt = (
-        "You are a physical-therapy exercise coach. "
-        "The numeric score and verdict are fixed deterministic outputs from code. "
-        "Never recompute, override, or reinterpret those values. "
-        "Your only job is to convert provided deterministic metrics into concise human-friendly coaching."
+        "You are an expert physiotherapy coach. Analyze the exercise trajectory data carefully. "
+        "Return ONLY valid JSON — no markdown, no explanation, just the JSON object."
     )
 
     user_prompt = payload["llm_prompt"]
     body = json.dumps(
         {
             "model": GROQ_MODEL,
-            "temperature": 0.2,
-            "max_tokens": 300,
+            "temperature": 0.3,
+            "max_tokens": 450,
             "messages": [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
@@ -424,8 +439,13 @@ def call_groq_for_feedback(payload):
         with request.urlopen(req, timeout=20) as resp:
             raw = json.loads(resp.read().decode("utf-8"))
         content = raw["choices"][0]["message"]["content"]
+        # Strip markdown fences if present
+        content = content.strip()
+        if content.startswith("```"):
+            content = content.split("\n", 1)[-1]
+            content = content.rsplit("```", 1)[0]
         parsed = json.loads(content)
-        return {
+        result = {
             "title": parsed.get("title", "AI Coach Summary"),
             "verdict": payload["deterministic_report"].get("verdict", "NEEDS WORK"),
             "summary": parsed.get("summary", ""),
@@ -434,7 +454,14 @@ def call_groq_for_feedback(payload):
             "next_step": parsed.get("next_step", ""),
             "coach_note": parsed.get("coach_note", ""),
         }
-    except (error.URLError, error.HTTPError, json.JSONDecodeError, KeyError, IndexError):
+        # Extract LLM score if present — override verdict accordingly
+        llm_score = parsed.get("score")
+        if isinstance(llm_score, (int, float)) and 0 <= llm_score <= 100:
+            result["llm_score"] = int(llm_score)
+            result["verdict"] = parsed.get("verdict", "PROPER" if llm_score >= 55 else "NEEDS WORK")
+        return result
+    except (error.URLError, error.HTTPError, json.JSONDecodeError, KeyError, IndexError) as e:
+        print(f"  [LLM] Error: {e}")
         return fallback_llm_summary(payload)
 
 
@@ -443,64 +470,114 @@ def draw_results_overlay(frame, result_dict):
     overlay = frame.copy()
 
     score = int(result_dict.get("score", 0))
-    verdict = str(result_dict.get("llm", {}).get("verdict") or result_dict.get("verdict", "NEEDS WORK")).upper()
-    details = result_dict.get("details", {})
     llm = result_dict.get("llm", {})
+    verdict = str(llm.get("verdict") or result_dict.get("verdict", "NEEDS WORK")).upper()
+    details = result_dict.get("details", {})
     exercise_label = str(result_dict.get("exercise_label", "Exercise"))
 
-    card_x1, card_y1 = w // 7, h // 7
-    card_x2, card_y2 = 6 * w // 7, 6 * h // 7
-    cv2.rectangle(overlay, (card_x1, card_y1), (card_x2, card_y2), (20, 20, 30), -1)
-    cv2.addWeighted(overlay, 0.85, frame, 0.15, 0, frame)
+    # Semi-transparent background panel
+    pad = 18
+    card_x1, card_y1 = w // 9, h // 14
+    card_x2, card_y2 = 8 * w // 9, 13 * h // 14
+    cv2.rectangle(overlay, (card_x1, card_y1), (card_x2, card_y2), (12, 12, 22), -1)
+    cv2.rectangle(overlay, (card_x1, card_y1), (card_x2, card_y2),
+                  (0, 220, 120) if verdict == "PROPER" else (60, 60, 220), 2)
+    cv2.addWeighted(overlay, 0.88, frame, 0.12, 0, frame)
 
     if verdict == "PROPER":
-        sc_color = (0, 255, 100)
-    elif score >= 70:
-        sc_color = (0, 200, 255)
-    elif score >= 50:
+        sc_color = (0, 230, 120)
+    elif score >= 65:
+        sc_color = (0, 210, 255)
+    elif score >= 40:
         sc_color = (0, 165, 255)
     else:
-        sc_color = (50, 50, 255)
+        sc_color = (60, 60, 255)
 
     cx = (card_x1 + card_x2) // 2
+    font = cv2.FONT_HERSHEY_SIMPLEX
 
     def centered_text(text, y, scale, color, thickness=2):
-        font = cv2.FONT_HERSHEY_SIMPLEX
         (tw, _), _ = cv2.getTextSize(text, font, scale, thickness)
         cv2.putText(frame, text, (cx - tw // 2, y), font, scale, color, thickness, cv2.LINE_AA)
 
-    centered_text(f"{exercise_label} - {llm.get('title', 'FORM REVIEW')}", card_y1 + 42, 0.72, COLOR_WHITE)
-    centered_text(f"{score} / 100", card_y1 + 118, 2.3, sc_color, 4)
-    centered_text(verdict, card_y1 + 155, 1.0, sc_color, 3)
+    def left_text(text, y, scale, color, thickness=1):
+        cv2.putText(frame, text, (card_x1 + pad, y), font, scale, color, thickness, cv2.LINE_AA)
 
-    y = card_y1 + 198
-    summary = llm.get("summary") or "Local scoring finished."
-    centered_text(shorten(summary, 76), y, 0.58, COLOR_YELLOW)
-    y += 30
+    # ── Header ──────────────────────────────────────────────────────
+    centered_text(f"IntelliRehab  |  {exercise_label}", card_y1 + 32, 0.65, (200, 200, 255), 2)
+    cv2.line(frame, (card_x1 + pad, card_y1 + 42), (card_x2 - pad, card_y1 + 42), (50, 50, 80), 1)
 
+    # ── Big Score + Verdict ─────────────────────────────────────────
+    centered_text(f"{score} / 100", card_y1 + 105, 2.0, sc_color, 4)
+    centered_text(verdict, card_y1 + 140, 1.0, sc_color, 3)
+
+    # Score progress bar
+    bar_x1, bar_x2 = card_x1 + pad * 2, card_x2 - pad * 2
+    bar_y = card_y1 + 158
+    cv2.rectangle(frame, (bar_x1, bar_y), (bar_x2, bar_y + 10), (40, 40, 60), -1)
+    fill_x = int(bar_x1 + (bar_x2 - bar_x1) * score / 100)
+    cv2.rectangle(frame, (bar_x1, bar_y), (fill_x, bar_y + 10), sc_color, -1)
+    cv2.rectangle(frame, (bar_x1, bar_y), (bar_x2, bar_y + 10), (80, 80, 100), 1)
+
+    cv2.line(frame, (card_x1 + pad, bar_y + 18), (card_x2 - pad, bar_y + 18), (50, 50, 80), 1)
+
+    # ── AI Summary ─────────────────────────────────────────────────
+    y = bar_y + 36
+    summary = llm.get("summary") or "Loading AI analysis..."
+    centered_text(shorten(summary, 80), y, 0.55, (0, 200, 255))
+    y += 26
+
+    # Strengths
+    strengths = llm.get("strengths", [])
+    if strengths:
+        left_text("✓ Strengths:", y, 0.45, (0, 200, 120))
+        y += 20
+        for s in strengths[:2]:
+            left_text(f"  · {shorten(s, 68)}", y, 0.43, (180, 255, 180))
+            y += 18
+
+    # Issues
+    issues = llm.get("issues", [])
+    if issues and verdict == "NEEDS WORK":
+        left_text("✗ To improve:", y, 0.45, (60, 60, 255))
+        y += 20
+        for iss in issues[:2]:
+            left_text(f"  · {shorten(iss, 68)}", y, 0.43, (200, 180, 255))
+            y += 18
+
+    # Next step
     next_step = llm.get("next_step") or result_dict.get("verdict_reason", "")
     if next_step:
-        centered_text(shorten(f"Next: {next_step}", 76), y, 0.5, (200, 200, 200))
-        y += 24
-
-    coach_note = llm.get("coach_note")
-    if coach_note:
-        centered_text(shorten(f"Coach: {coach_note}", 76), y, 0.5, (200, 200, 200))
-        y += 24
-
-    for line in [
-        f"Peak user angle: {details.get('peak_angle_user_deg', '-')}",
-        f"Template peak: {details.get('peak_angle_template_deg', '-')}",
-        f"ROM user: {details.get('range_of_motion_deg', '-')}",
-    ]:
-        centered_text(line, y, 0.48, (180, 180, 180))
+        left_text(f"▶ Next: {shorten(next_step, 65)}", y, 0.46, (255, 200, 80))
         y += 22
 
-    raw_score = result_dict.get("shape_score")
-    normalized = result_dict.get("normalized_dtw_distance")
-    centered_text(f"Shape score: {raw_score}  |  DTW norm: {normalized}", y, 0.44, (160, 160, 160))
+    cv2.line(frame, (card_x1 + pad, y + 2), (card_x2 - pad, y + 2), (50, 50, 80), 1)
+    y += 14
 
-    centered_text("SPACE = record rep  |  Q = quit", card_y2 - 24, 0.5, (120, 120, 120))
+    # ── Metrics Grid ────────────────────────────────────────────────
+    metrics = [
+        ("User Peak",    f"{details.get('peak_angle_user_deg', '-')}°"),
+        ("Template Peak",f"{details.get('peak_angle_template_deg', '-')}°"),
+        ("User ROM",     f"{details.get('range_of_motion_deg', '-')}°"),
+        ("Template ROM", f"{details.get('range_of_motion_template_deg', '-')}°"),
+        ("Shape Score",  f"{result_dict.get('shape_score', '-')}/100"),
+        ("DTW Norm",     f"{result_dict.get('normalized_dtw_distance', '-')}"),
+    ]
+    col_w = (card_x2 - card_x1 - pad * 2) // 3
+    for i, (label, val) in enumerate(metrics):
+        col = i % 3
+        row = i // 3
+        mx = card_x1 + pad + col * col_w
+        my = y + row * 30
+        cv2.putText(frame, label, (mx, my), font, 0.4, (140, 140, 170), 1, cv2.LINE_AA)
+        cv2.putText(frame, val, (mx, my + 16), font, 0.52, (220, 220, 255), 1, cv2.LINE_AA)
+
+    # Coach note at bottom
+    coach_note = llm.get("coach_note", "")
+    if coach_note:
+        centered_text(shorten(f"\"{coach_note}\"", 80), card_y2 - 36, 0.46, (160, 160, 200))
+
+    centered_text("SPACE = new rep  |  Q = quit", card_y2 - 16, 0.45, (100, 100, 120))
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -577,8 +654,15 @@ def main(side: str, camera_index: int, exercise: str, video_path: str | None = N
                     last_result["llm"] = call_groq_for_feedback(
                         build_llm_payload(exercise, side, template, live_angles, last_result)
                     )
-                    last_result["exercise_label"] = exercise_label
-                    print(f"  Score      : {last_result['score']}/100")
+                    # Blend: 40% DTW math + 60% LLM clinical judgment
+                    llm_score = last_result["llm"].get("llm_score")
+                    if llm_score is not None:
+                        dtw_score = last_result["score"]
+                        blended = int(round(0.40 * dtw_score + 0.60 * llm_score))
+                        last_result["score"] = max(blended, 1)  # never show 0 if LLM provided a score
+                        print(f"  Final Score : {last_result['score']}/100  (DTW={dtw_score}, LLM={llm_score})")
+                    else:
+                        print(f"  Score      : {last_result['score']}/100")
                     print(f"  Shape      : {last_result.get('shape_score', '-')}/100")
                     print(f"  DTW dist   : {last_result['dtw_distance']}")
                     print(f"  Verdict    : {last_result.get('verdict', 'NEEDS WORK')}")
@@ -676,8 +760,16 @@ def main(side: str, camera_index: int, exercise: str, video_path: str | None = N
                         build_llm_payload(exercise, side, template, live_angles, last_result)
                     )
                     last_result["exercise_label"] = exercise_label
+                    # Blend: 40% DTW math + 60% LLM clinical judgment
+                    llm_score = last_result["llm"].get("llm_score")
+                    if llm_score is not None:
+                        dtw_score = last_result["score"]
+                        blended = int(round(0.40 * dtw_score + 0.60 * llm_score))
+                        last_result["score"] = max(blended, 1)
+                        print(f"  Final Score : {last_result['score']}/100  (DTW={dtw_score}, LLM={llm_score})")
+                    else:
+                        print(f"  Score      : {last_result['score']}/100")
                     show_result = True
-                    print(f"  Score      : {last_result['score']}/100")
                     print(f"  Shape      : {last_result.get('shape_score', '-')}/100")
                     print(f"  DTW dist   : {last_result['dtw_distance']}")
                     print(f"  Verdict    : {last_result.get('verdict', 'NEEDS WORK')}")

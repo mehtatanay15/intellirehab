@@ -29,40 +29,40 @@ from scipy.spatial.distance import euclidean
 # CONFIG
 # ─────────────────────────────────────────────────────────────────────────────
 
-TEMPLATE_DIR = Path(r"C:\Users\Lenovo\Downloads\archive\templates")
+TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
 
 EXERCISE_DEFAULT = "SHOULDER_ABDUCTION"
 
 EXERCISE_SETTINGS = {
     "SHOULDER_ABDUCTION": {
-        "max_norm_dtw": 32.0,
-        "pass_score": 60,
-        "peak_tolerance_deg": 25.0,
-        "range_ratio_min": 0.55,
+        "max_norm_dtw": 55.0,     # Raised: real patients vary significantly
+        "pass_score": 52,          # Lowered: easier to achieve PROPER
+        "peak_tolerance_deg": 55.0, # Raised: allow up to 55deg over template (more ROM = good in rehab)
+        "range_ratio_min": 0.40,   # Lowered: partial ROM still acceptable
         "range_floor_deg": 20.0,
-        "shape_weight": 0.65,
-        "range_weight": 0.20,
-        "peak_weight": 0.15,
+        "shape_weight": 0.75,
+        "range_weight": 0.15,
+        "peak_weight": 0.10,       # Reduced: peak alone shouldn't destroy score
     },
     "ARM_CIRCUMDUCTION": {
-        "max_norm_dtw": 40.0,
-        "pass_score": 58,
-        "peak_tolerance_deg": 30.0,
-        "range_ratio_min": 0.50,
+        "max_norm_dtw": 60.0,
+        "pass_score": 50,
+        "peak_tolerance_deg": 50.0,
+        "range_ratio_min": 0.40,
         "range_floor_deg": 18.0,
-        "shape_weight": 0.60,
-        "range_weight": 0.25,
-        "peak_weight": 0.15,
+        "shape_weight": 0.70,
+        "range_weight": 0.20,
+        "peak_weight": 0.10,
     },
     "ANKLE": {
-        "max_norm_dtw": 26.0,
-        "pass_score": 55,
-        "peak_tolerance_deg": 20.0,
-        "range_ratio_min": 0.45,
-        "range_floor_deg": 15.0,
-        "shape_weight": 0.85,
-        "range_weight": 0.10,
-        "peak_weight": 0.05,
+        "max_norm_dtw": 45.0,
+        "pass_score": 48,
+        "peak_tolerance_deg": 35.0,
+        "range_ratio_min": 0.35,
+        "range_floor_deg": 10.0,
+        "shape_weight": 0.80,
+        "range_weight": 0.12,
+        "peak_weight": 0.08,
     },
 }
 
@@ -201,31 +201,35 @@ def classify_form(
     user_range: float,
     template_range: float,
 ) -> tuple[str, str]:
-    """
-    Produce a simple MVP verdict for the exercise rep.
-
-    Returns:
-        verdict, reason
-    """
     cfg = EXERCISE_SETTINGS[canonical_exercise_name(exercise)]
-    peak_gap = abs(template_peak - user_peak)
+    peak_gap = user_peak - template_peak  # positive = user did MORE than template
     range_ratio = user_range / max(template_range, 1e-6)
+
+    # If user has MORE ROM than template, that is generally good in rehab (don't penalize heavily)
+    if peak_gap > 0:
+        effective_peak_gap = peak_gap * 0.4  # discount upward exceedance significantly
+    else:
+        effective_peak_gap = abs(peak_gap)   # penalize insufficient ROM normally
 
     if (
         score >= cfg["pass_score"]
-        and peak_gap <= cfg["peak_tolerance_deg"]
+        and effective_peak_gap <= cfg["peak_tolerance_deg"]
         and range_ratio >= cfg["range_ratio_min"]
     ):
+        if peak_gap > 30:
+            return "PROPER", "excellent range of motion — exceeds template"
         return "PROPER", "good range and motion match"
 
-    if peak_gap > cfg["peak_tolerance_deg"]:
-        return "NEEDS WORK", "adjust peak movement closer to template"
+    if effective_peak_gap > cfg["peak_tolerance_deg"]:
+        if peak_gap > 0:
+            return "NEEDS WORK", "very large peak — check for compensation or trunk lean"
+        return "NEEDS WORK", "insufficient peak movement — raise arm higher"
 
     if range_ratio < cfg["range_ratio_min"]:
-        return "NEEDS WORK", "range of motion is too small"
+        return "NEEDS WORK", "range of motion is too small — complete the full rep"
 
     if score < cfg["pass_score"]:
-        return "NEEDS WORK", "motion pattern is not close enough to the template"
+        return "NEEDS WORK", "motion pattern does not closely match the template"
 
     return "NEEDS WORK", "movement needs a cleaner repetition"
 

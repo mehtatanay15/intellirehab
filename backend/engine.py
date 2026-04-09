@@ -96,7 +96,7 @@ def get_llm_coaching(prompt: str, api_key: str) -> str:
         return "Local Fallback: Good effort! Try to match the template range closer next time."
 
     body = json.dumps({
-        "model": "llama3-8b-8192", 
+        "model": "llama-3.1-8b-instant", 
         "temperature": 0.2,
         "messages": [{"role": "user", "content": prompt}]
     }).encode("utf-8")

@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>IntelliRehab — AI Physiotherapy</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #07071a;
+      --surface: #0f0f28;
+      --surface2: #14143a;
+      --border: #1e1e4a;
+      --purple: #7c3aed;
+      --purple-light: #a78bfa;
+      --cyan: #06b6d4;
+      --green: #10b981;
+      --red: #ef4444;
+      --yellow: #f59e0b;
+      --text: #e5e7eb;
+      --muted: #6b7280;
+    }
+
+    body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+    /* ── Header ── */
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 16px 32px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .logo { font-size: 22px; font-weight: 800; letter-spacing: -0.5px; }
+    .logo span { color: var(--purple-light); }
+    .badge { background: #7c3aed22; border: 1px solid var(--purple); border-radius: 20px; padding: 4px 14px; font-size: 11px; font-weight: 700; color: var(--purple-light); letter-spacing: 1.5px; }
+
+    /* ── Tabs ── */
+    .tabs { display: flex; gap: 0; background: var(--surface); border-bottom: 1px solid var(--border); }
+    .tab { padding: 14px 28px; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--muted); border-bottom: 2px solid transparent; transition: all .2s; display: flex; align-items: center; gap: 8px; }
+    .tab:hover { color: var(--text); }
+    .tab.active { color: var(--purple-light); border-bottom-color: var(--purple); }
+
+    /* ── Layout ── */
+    .main { display: grid; grid-template-columns: 1fr 400px; gap: 0; height: calc(100vh - 112px); }
+    .panel { display: none; }
+    .panel.active { display: contents; }
+
+    /* ── Camera Area ── */
+    .camera-col { display: flex; flex-direction: column; padding: 24px; gap: 16px; overflow-y: auto; }
+    .camera-wrap { position: relative; background: #000; border-radius: 16px; border: 1px solid var(--border); overflow: hidden; aspect-ratio: 4/3; }
+    #video-el, #canvas-el { width: 100%; height: 100%; object-fit: cover; position: absolute; top: 0; left: 0; }
+    #canvas-el { pointer-events: none; }
+    .cam-hud { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; }
+    .angle-hud { background: rgba(0,0,0,.7); border-radius: 12px; padding: 8px 14px; }
+    .angle-hud .label { font-size: 9px; color: var(--muted); font-weight: 700; letter-spacing: 1.5px; }
+    .angle-hud .val { font-size: 32px; font-weight: 800; color: var(--purple-light); line-height: 1; }
+    .rec-dot { display: flex; align-items: center; gap: 6px; background: rgba(0,0,0,.7); border-radius: 10px; padding: 6px 12px; font-size: 12px; font-weight: 700; color: var(--red); }
+    .rec-dot .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--red); animation: pulse 1s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+    .frame-count { font-size: 11px; font-weight: 600; }
+
+    /* ── Controls ── */
+    .controls { display: flex; gap: 10px; }
+    .btn { flex: 1; padding: 14px; border-radius: 12px; border: none; cursor: pointer; font-size: 15px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px; transition: all .2s; font-family: inherit; }
+    .btn-primary { background: var(--purple); color: #fff; }
+    .btn-primary:hover { background: #6d28d9; }
+    .btn-stop { background: var(--red); color: #fff; }
+    .btn-stop:hover { background: #dc2626; }
+    .btn-upload { background: var(--cyan); color: #000; }
+    .btn-upload:hover { background: #0891b2; }
+    .btn:disabled { opacity: .4; cursor: not-allowed; }
+
+    /* ── Config Pills ── */
+    .config-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+    .config-label { font-size: 11px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; }
+    .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pill { padding: 5px 14px; border-radius: 20px; border: 1px solid var(--border); background: var(--surface2); font-size: 12px; font-weight: 600; color: var(--muted); cursor: pointer; transition: all .2s; }
+    .pill:hover { border-color: var(--purple); color: var(--purple-light); }
+    .pill.active { background: #7c3aed22; border-color: var(--purple); color: var(--purple-light); }
+
+    /* ── Status ── */
+    .status-bar { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; display: flex; align-items: center; gap: 10px; font-size: 13px; }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .s-idle { background: var(--muted); }
+    .s-live { background: var(--green); animation: pulse 1s infinite; }
+    .s-done { background: var(--purple); }
+    .s-error { background: var(--red); }
+
+    /* ── Results Panel ── */
+    .results-col { background: var(--surface); border-left: 1px solid var(--border); display: flex; flex-direction: column; overflow-y: auto; }
+    .results-header { padding: 20px 20px 12px; border-bottom: 1px solid var(--border); font-size: 16px; font-weight: 700; }
+
+    .placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; gap: 12px; color: var(--muted); padding: 40px; text-align: center; }
+    .placeholder svg { opacity: .3; }
+
+    /* ── Score Card ── */
+    .result-body { padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+
+    .score-card { background: var(--surface2); border-radius: 16px; border: 1px solid var(--border); padding: 20px; text-align: center; }
+    .score-num { font-size: 72px; font-weight: 900; line-height: 1; letter-spacing: -3px; }
+    .score-max { font-size: 24px; color: var(--muted); font-weight: 500; }
+    .verdict-badge { display: inline-block; border-radius: 10px; padding: 5px 18px; font-size: 15px; font-weight: 800; margin-top: 10px; letter-spacing: 1px; }
+    .verdict-proper { background: #10b98122; border: 1px solid var(--green); color: var(--green); }
+    .verdict-needs { background: #ef444422; border: 1px solid var(--red); color: var(--red); }
+
+    .progress-bar-wrap { margin-top: 12px; }
+    .progress-bg { height: 8px; background: var(--border); border-radius: 6px; overflow: hidden; }
+    .progress-fill { height: 100%; border-radius: 6px; transition: width .6s ease; }
+
+    /* ── Metrics Grid ── */
+    .metrics-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .metric-box { background: var(--surface2); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+    .metric-label { font-size: 10px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .8px; margin-bottom: 4px; }
+    .metric-val { font-size: 20px; font-weight: 800; color: var(--text); }
+    .metric-unit { font-size: 12px; color: var(--muted); font-weight: 500; }
+
+    /* ── AI Feedback ── */
+    .feedback-card { background: #7c3aed11; border: 1px solid #7c3aed33; border-radius: 14px; padding: 16px; }
+    .feedback-title { font-size: 12px; font-weight: 700; color: var(--purple-light); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; }
+    .feedback-text { font-size: 13px; color: var(--text); line-height: 1.7; }
+
+    .strengths-list, .issues-list { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+    .strengths-list li { color: var(--green); font-size: 13px; display: flex; gap: 8px; }
+    .strengths-list li::before { content: '✓'; font-weight: 700; }
+    .issues-list li { color: #fca5a5; font-size: 13px; display: flex; gap: 8px; }
+    .issues-list li::before { content: '→'; font-weight: 700; }
+
+    .next-step { background: #f59e0b11; border: 1px solid #f59e0b33; border-radius: 10px; padding: 12px 14px; font-size: 13px; color: #fcd34d; }
+    .next-step strong { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--yellow); margin-bottom: 4px; }
+
+    /* ── Upload Panel ── */
+    .upload-col { padding: 24px; display: flex; flex-direction: column; gap: 16px; overflow-y: auto; }
+    .drop-zone { border: 2px dashed var(--border); border-radius: 16px; padding: 40px; text-align: center; cursor: pointer; transition: all .2s; }
+    .drop-zone:hover, .drop-zone.drag { border-color: var(--cyan); background: #06b6d411; }
+    .drop-zone svg { color: var(--cyan); }
+    .drop-zone h3 { font-size: 15px; font-weight: 700; margin: 12px 0 4px; }
+    .drop-zone p { font-size: 12px; color: var(--muted); }
+    #file-input { display: none; }
+    .file-selected { background: #10b98111; border: 1px solid #10b98133; border-radius: 12px; padding: 12px 16px; display: flex; align-items: center; gap: 10px; font-size: 13px; }
+
+    .spinner { width: 20px; height: 20px; border: 2px solid var(--border); border-top-color: var(--cyan); border-radius: 50%; animation: spin .8s linear infinite; flex-shrink: 0; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Responsive ── */
+    @media (max-width: 900px) {
+      .main { grid-template-columns: 1fr; height: auto; }
+      .results-col { border-left: none; border-top: 1px solid var(--border); }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Intelli<span>Rehab</span></div>
+  <div style="display:flex;align-items:center;gap:12px">
+    <span id="conn-status" style="font-size:12px;color:var(--muted)">⬤ Not connected</span>
+    <div class="badge">AI POWERED</div>
+  </div>
+</header>
+
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('live')" id="tab-live">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/></svg>
+    Live Tracking
+  </div>
+  <div class="tab" onclick="switchTab('upload')" id="tab-upload">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/><path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/></svg>
+    Video Upload
+  </div>
+</div>
+
+<!-- ═══════════════════ LIVE TAB ═══════════════════ -->
+<div class="main panel active" id="panel-live">
+  <div class="camera-col">
+    <!-- Camera -->
+    <div class="camera-wrap">
+      <video id="video-el" autoplay muted playsinline></video>
+      <canvas id="canvas-el"></canvas>
+      <div class="cam-hud">
+        <div class="angle-hud" id="angle-hud" style="display:none">
+          <div class="label">JOINT ANGLE</div>
+          <div class="val" id="angle-display">--</div>
+          <div style="font-size:10px;color:var(--muted)">degrees</div>
+        </div>
+        <div id="rec-indicator" style="display:none" class="rec-dot">
+          <div class="dot"></div>
+          <span>REC&nbsp;</span><span id="frame-counter" class="frame-count">0</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Config -->
+    <div class="config-card">
+      <div class="config-label">Exercise</div>
+      <div class="pills" id="exercise-pills">
+        <div class="pill active" data-val="Shoulder Abduction">Shoulder Abduction</div>
+        <div class="pill" data-val="Arm Circumduction">Arm Circumduction</div>
+        <div class="pill" data-val="Ankle">Ankle Rotation</div>
+      </div>
+      <div class="config-label" style="margin-top:12px">Side</div>
+      <div class="pills" id="side-pills">
+        <div class="pill active" data-val="RIGHT">Right</div>
+        <div class="pill" data-val="LEFT">Left</div>
+      </div>
+    </div>
+
+    <!-- Status -->
+    <div class="status-bar">
+      <div class="status-dot s-idle" id="status-dot"></div>
+      <span id="status-text">Click "Start Camera" to begin</span>
+    </div>
+
+    <!-- Buttons -->
+    <div class="controls" id="live-controls">
+      <button class="btn btn-primary" id="btn-start-cam" onclick="startCamera()">▶ Start Camera</button>
+    </div>
+  </div>
+
+  <!-- Results -->
+  <div class="results-col">
+    <div class="results-header">📊 Analysis Report</div>
+    <div id="result-placeholder" class="placeholder">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+      <p>Start the camera, perform an exercise, then press <strong>Stop & Evaluate</strong> to see your AI-powered report here.</p>
+    </div>
+    <div id="result-body" class="result-body" style="display:none"></div>
+  </div>
+</div>
+
+<!-- ═══════════════════ UPLOAD TAB ═══════════════════ -->
+<div class="main panel" id="panel-upload" style="grid-template-columns:1fr 400px">
+  <div class="upload-col">
+    <!-- Config -->
+    <div class="config-card">
+      <div class="config-label">Exercise</div>
+      <div class="pills" id="up-exercise-pills">
+        <div class="pill active" data-val="Shoulder Abduction">Shoulder Abduction</div>
+        <div class="pill" data-val="Arm Circumduction">Arm Circumduction</div>
+        <div class="pill" data-val="Ankle">Ankle Rotation</div>
+      </div>
+      <div class="config-label" style="margin-top:12px">Side</div>
+      <div class="pills" id="up-side-pills">
+        <div class="pill active" data-val="RIGHT">Right</div>
+        <div class="pill" data-val="LEFT">Left</div>
+      </div>
+    </div>
+
+    <!-- Drop zone -->
+    <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/><path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/></svg>
+      <h3>Drop video here or click to browse</h3>
+      <p>MP4, MOV, AVI · Records the exercise from your device camera</p>
+    </div>
+    <input type="file" id="file-input" accept="video/*" onchange="onFileSelect(this)"/>
+
+    <div id="file-info" style="display:none" class="file-selected">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+      <span id="file-name" style="color:var(--green)"></span>
+    </div>
+
+    <!-- Status -->
+    <div class="status-bar" id="up-status-bar">
+      <div class="status-dot s-idle" id="up-status-dot"></div>
+      <span id="up-status-text">Select a video file to analyse</span>
+    </div>
+
+    <button class="btn btn-upload" id="btn-analyse" onclick="analyseVideo()" disabled>
+      ✨ Analyse My Form
+    </button>
+  </div>
+
+  <!-- Results (shared) -->
+  <div class="results-col">
+    <div class="results-header">📊 Analysis Report</div>
+    <div id="up-result-placeholder" class="placeholder">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+      <p>Upload a recorded exercise video to receive your AI-powered physiotherapy assessment.</p>
+    </div>
+    <div id="up-result-body" class="result-body" style="display:none"></div>
+  </div>
+</div>
+
+<script>
+const BACKEND = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.hostname}:8000`;
+const API = `http://${location.hostname}:8000`;
+
+let ws = null;
+let stream = null;
+let recording = false;
+let frameInterval = null;
+let frameCount = 0;
+let selectedExercise = 'Shoulder Abduction';
+let selectedSide = 'RIGHT';
+let upExercise = 'Shoulder Abduction';
+let upSide = 'RIGHT';
+let selectedFile = null;
+
+// ── Tabs ──────────────────────────────────────────────────────────────
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p => { p.style.display = 'none'; p.classList.remove('active'); });
+  document.getElementById(`tab-${name}`).classList.add('active');
+  const panel = document.getElementById(`panel-${name}`);
+  panel.style.display = '';
+  panel.classList.add('active');
+}
+
+// ── Pills ──────────────────────────────────────────────────────────────
+function setupPills(containerId, onChange) {
+  document.getElementById(containerId).querySelectorAll('.pill').forEach(p => {
+    p.onclick = () => {
+      document.getElementById(containerId).querySelectorAll('.pill').forEach(x => x.classList.remove('active'));
+      p.classList.add('active');
+      onChange(p.dataset.val);
+    };
+  });
+}
+setupPills('exercise-pills', v => selectedExercise = v);
+setupPills('side-pills', v => selectedSide = v);
+setupPills('up-exercise-pills', v => upExercise = v);
+setupPills('up-side-pills', v => upSide = v);
+
+// ── Status helpers ─────────────────────────────────────────────────────
+function setStatus(msg, type='idle') {
+  document.getElementById('status-text').textContent = msg;
+  const dot = document.getElementById('status-dot');
+  dot.className = `status-dot s-${type}`;
+}
+
+// ── Camera ────────────────────────────────────────────────────────────
+async function startCamera() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+    document.getElementById('video-el').srcObject = stream;
+    setStatus('Camera ready. Connect to backend.', 'idle');
+    document.getElementById('live-controls').innerHTML = `
+      <button class="btn btn-primary" onclick="connectAndRecord()">⬤ Connect & Start</button>`;
+  } catch(e) {
+    setStatus('Camera access denied: ' + e.message, 'error');
+  }
+}
+
+async function connectAndRecord() {
+  if (!stream) { setStatus('Start camera first.', 'error'); return; }
+  setStatus('Connecting to backend…', 'idle');
+  document.getElementById('conn-status').textContent = '⬤ Connecting…';
+
+  ws = new WebSocket(`${BACKEND}/api/stream`);
+
+  ws.onopen = () => {
+    ws.send(JSON.stringify({ type: 'start', exercise: selectedExercise, side: selectedSide, api_key: '' }));
+  };
+
+  ws.onmessage = e => {
+    const msg = JSON.parse(e.data);
+    if (msg.type === 'info') {
+      recording = true; frameCount = 0;
+      setStatus(`Recording: ${selectedExercise} (${selectedSide})`, 'live');
+      document.getElementById('conn-status').textContent = '⬤ Connected';
+      document.getElementById('rec-indicator').style.display = 'flex';
+      document.getElementById('live-controls').innerHTML = `
+        <button class="btn btn-stop" onclick="stopAndEvaluate()">■ Stop & Evaluate</button>`;
+      startCapturing();
+    } else if (msg.type === 'live_angle') {
+      document.getElementById('angle-hud').style.display = 'block';
+      document.getElementById('angle-display').textContent = msg.angle + '°';
+    } else if (msg.type === 'tracking_status') {
+      setStatus(msg.message, 'live');
+    } else if (msg.type === 'final_result') {
+      stopCapturing();
+      recording = false;
+      document.getElementById('rec-indicator').style.display = 'none';
+      setStatus('Analysis complete! ✓', 'done');
+      document.getElementById('conn-status').textContent = '⬤ Done';
+      document.getElementById('live-controls').innerHTML = `
+        <button class="btn btn-primary" onclick="connectAndRecord()">⬤ New Session</button>`;
+      renderResult(msg.result, 'result-body', 'result-placeholder');
+    } else if (msg.type === 'error') {
+      setStatus('Error: ' + msg.message, 'error');
+    }
+  };
+
+  ws.onerror = () => {
+    setStatus('Cannot connect to backend at ' + API + '. Is it running?', 'error');
+    document.getElementById('conn-status').textContent = '⬤ Disconnected';
+  };
+  ws.onclose = () => {
+    stopCapturing();
+    document.getElementById('conn-status').textContent = '⬤ Disconnected';
+  };
+}
+
+function startCapturing() {
+  const video = document.getElementById('video-el');
+  const canvas = document.getElementById('canvas-el');
+  canvas.width = video.videoWidth || 640;
+  canvas.height = video.videoHeight || 480;
+  const ctx = canvas.getContext('2d');
+
+  frameInterval = setInterval(() => {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const b64 = canvas.toDataURL('image/jpeg', 0.4);
+    ws.send(JSON.stringify({ type: 'frame', image: b64 }));
+    frameCount++;
+    document.getElementById('frame-counter').textContent = frameCount;
+  }, 200);
+}
+
+function stopCapturing() {
+  if (frameInterval) { clearInterval(frameInterval); frameInterval = null; }
+}
+
+function stopAndEvaluate() {
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: 'stop' }));
+    setStatus('Evaluating with AI… please wait.', 'idle');
+    stopCapturing();
+    document.getElementById('live-controls').innerHTML = `<button class="btn btn-primary" disabled>⏳ Analysing…</button>`;
+  }
+}
+
+// ── Upload ────────────────────────────────────────────────────────────
+function onFileSelect(input) {
+  if (!input.files.length) return;
+  selectedFile = input.files[0];
+  document.getElementById('file-info').style.display = 'flex';
+  document.getElementById('file-name').textContent = selectedFile.name;
+  document.getElementById('btn-analyse').disabled = false;
+  document.getElementById('up-status-text').textContent = 'Ready to analyse: ' + selectedFile.name;
+}
+
+const dz = document.getElementById('drop-zone');
+dz.ondragover = e => { e.preventDefault(); dz.classList.add('drag'); };
+dz.ondragleave = () => dz.classList.remove('drag');
+dz.ondrop = e => {
+  e.preventDefault(); dz.classList.remove('drag');
+  const f = e.dataTransfer.files[0];
+  if (f && f.type.startsWith('video/')) {
+    selectedFile = f;
+    document.getElementById('file-info').style.display = 'flex';
+    document.getElementById('file-name').textContent = f.name;
+    document.getElementById('btn-analyse').disabled = false;
+    document.getElementById('up-status-text').textContent = 'Ready: ' + f.name;
+  }
+};
+
+async function analyseVideo() {
+  if (!selectedFile) return;
+  document.getElementById('btn-analyse').disabled = true;
+  document.getElementById('up-status-dot').className = 'status-dot s-live';
+  document.getElementById('up-status-text').textContent = 'Uploading & running YOLO pose detection… (may take 30-60s)';
+  document.getElementById('up-result-placeholder').style.display = 'none';
+  document.getElementById('up-result-body').style.display = 'none';
+
+  const formData = new FormData();
+  formData.append('file', selectedFile);
+  formData.append('exercise', upExercise);
+  formData.append('side', upSide);
+  formData.append('api_key', '');
+
+  try {
+    const resp = await fetch(`${API}/api/upload`, { method: 'POST', body: formData });
+    const json = await resp.json();
+    document.getElementById('up-status-dot').className = 'status-dot s-done';
+    if (json.result) {
+      document.getElementById('up-status-text').textContent = 'Analysis complete ✓';
+      renderResult(json.result, 'up-result-body', 'up-result-placeholder');
+    } else {
+      document.getElementById('up-status-text').textContent = 'Error: ' + (json.error || 'Unknown');
+      document.getElementById('up-status-dot').className = 'status-dot s-error';
+    }
+  } catch(e) {
+    document.getElementById('up-status-text').textContent = 'Cannot reach backend: ' + e.message;
+    document.getElementById('up-status-dot').className = 'status-dot s-error';
+  }
+  document.getElementById('btn-analyse').disabled = false;
+}
+
+// ── Render Results ────────────────────────────────────────────────────
+function renderResult(result, bodyId, placeholderId) {
+  const score = result.score ?? 0;
+  const llm = result.llm ?? {};
+  // Verdict: prefer LLM verdict, fallback to DTW verdict
+  const verdict = (llm.verdict || result.verdict || 'NEEDS WORK').toUpperCase();
+  const isProper = verdict === 'PROPER';
+  const scoreColor = isProper ? '#10b981' : score >= 65 ? '#06b6d4' : score >= 40 ? '#f59e0b' : '#ef4444';
+
+  // Metrics — backend now returns full details from step2_dtw_scoring
+  const det = result.details ?? {};
+  const peakUser   = det.peak_angle_user_deg ?? '-';
+  const peakTmpl   = det.peak_angle_template_deg ?? '-';
+  const romUser    = det.range_of_motion_deg ?? '-';
+  const romTmpl    = det.range_of_motion_template_deg ?? '-';
+  const shapeScore = result.shape_score ?? det.shape_score ?? '-';
+  const dtwNorm    = det.normalized_dtw_distance ?? result.normalized_dtw_distance ?? '-';
+
+  // AI coaching text
+  const summaryText = llm.summary || result.feedback || 'Exercise analysis complete.';
+  const nextStep    = llm.next_step || result.verdict_reason || '';
+  const coachNote   = llm.coach_note || '';
+  const strengths   = llm.strengths || [];
+  const issues      = llm.issues || [];
+
+  let strengthsHtml = strengths.length
+    ? `<div style="margin-top:10px"><ul class="strengths-list">${strengths.map(s=>`<li>${s}</li>`).join('')}</ul></div>` : '';
+  let issuesHtml = (issues.length && !isProper)
+    ? `<div style="margin-top:10px"><ul class="issues-list">${issues.map(i=>`<li>${i}</li>`).join('')}</ul></div>` : '';
+
+  document.getElementById(placeholderId).style.display = 'none';
+  const body = document.getElementById(bodyId);
+  body.style.display = 'flex';
+  body.innerHTML = `
+    <div class="score-card">
+      <div class="score-num" style="color:${scoreColor}">${score}<span class="score-max">/100</span></div>
+      <div class="verdict-badge ${isProper ? 'verdict-proper' : 'verdict-needs'}">${verdict}</div>
+      <div class="progress-bar-wrap">
+        <div class="progress-bg"><div class="progress-fill" style="width:${score}%;background:${scoreColor}"></div></div>
+        <div style="display:flex;justify-content:space-between;margin-top:4px;font-size:10px;color:var(--muted)"><span>0</span><span>100</span></div>
+      </div>
+    </div>
+
+    <div class="feedback-card">
+      <div class="feedback-title">🤖 AI Physiotherapy Coach</div>
+      <div class="feedback-text">${summaryText}</div>
+      ${strengthsHtml}${issuesHtml}
+    </div>
+
+    ${nextStep ? `<div class="next-step"><strong>▶ Next Step</strong>${nextStep}</div>` : ''}
+    ${coachNote ? `<div style="font-size:12px;color:var(--muted);font-style:italic;text-align:center;padding:0 8px">"${coachNote}"</div>` : ''}
+
+    <div class="metrics-grid">
+      <div class="metric-box"><div class="metric-label">Your Peak Angle</div><div class="metric-val">${peakUser}<span class="metric-unit">°</span></div></div>
+      <div class="metric-box"><div class="metric-label">Template Peak</div><div class="metric-val">${peakTmpl}<span class="metric-unit">°</span></div></div>
+      <div class="metric-box"><div class="metric-label">Your ROM</div><div class="metric-val">${romUser}<span class="metric-unit">°</span></div></div>
+      <div class="metric-box"><div class="metric-label">Template ROM</div><div class="metric-val">${romTmpl}<span class="metric-unit">°</span></div></div>
+      <div class="metric-box"><div class="metric-label">Shape Score</div><div class="metric-val">${shapeScore}<span class="metric-unit">/100</span></div></div>
+      <div class="metric-box"><div class="metric-label">DTW Distance</div><div class="metric-val" style="font-size:16px">${typeof dtwNorm === 'number' ? dtwNorm.toFixed(2) : dtwNorm}</div></div>
+    </div>
+  `;
+}
+
+</script>
+</body>
+</html>
