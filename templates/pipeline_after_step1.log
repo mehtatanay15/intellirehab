@@ -1,0 +1,41 @@
+﻿[2026-04-09T11:56:59] Auto pipeline watcher started
+[2026-04-09T11:57:19] Waiting for right_master_template.json ... cache=38
+[2026-04-09T11:57:39] Waiting for right_master_template.json ... cache=39
+[2026-04-09T11:57:59] Waiting for right_master_template.json ... cache=40
+[2026-04-09T11:58:19] Waiting for right_master_template.json ... cache=40
+[2026-04-09T11:58:39] Waiting for right_master_template.json ... cache=41
+[2026-04-09T11:58:59] Waiting for right_master_template.json ... cache=41
+[2026-04-09T11:59:19] Waiting for right_master_template.json ... cache=41
+[2026-04-09T11:59:39] Waiting for right_master_template.json ... cache=42
+[2026-04-09T11:59:59] Waiting for right_master_template.json ... cache=42
+[2026-04-09T12:00:19] Waiting for right_master_template.json ... cache=43
+[2026-04-09T12:00:39] Waiting for right_master_template.json ... cache=43
+[2026-04-09T12:00:59] Waiting for right_master_template.json ... cache=44
+[2026-04-09T12:01:19] Waiting for right_master_template.json ... cache=44
+[2026-04-09T12:01:39] Waiting for right_master_template.json ... cache=45
+[2026-04-09T12:01:59] Waiting for right_master_template.json ... cache=45
+[2026-04-09T12:02:19] Waiting for right_master_template.json ... cache=46
+[2026-04-09T12:02:39] Waiting for right_master_template.json ... cache=46
+[2026-04-09T12:02:59] Waiting for right_master_template.json ... cache=47
+[2026-04-09T12:03:19] Waiting for right_master_template.json ... cache=47
+[2026-04-09T12:03:39] Waiting for right_master_template.json ... cache=48
+[2026-04-09T12:03:59] Waiting for right_master_template.json ... cache=48
+[2026-04-09T12:04:19] Waiting for right_master_template.json ... cache=49
+[2026-04-09T12:04:39] Waiting for right_master_template.json ... cache=49
+[2026-04-09T12:04:59] Waiting for right_master_template.json ... cache=50
+[2026-04-09T12:05:19] Waiting for right_master_template.json ... cache=51
+[2026-04-09T12:05:39] Waiting for right_master_template.json ... cache=51
+[2026-04-09T12:05:59] Waiting for right_master_template.json ... cache=52
+[2026-04-09T12:06:19] Waiting for right_master_template.json ... cache=53
+[2026-04-09T12:06:39] Waiting for right_master_template.json ... cache=53
+[2026-04-09T12:06:59] Waiting for right_master_template.json ... cache=54
+[2026-04-09T12:07:19] Waiting for right_master_template.json ... cache=55
+[2026-04-09T12:07:39] Waiting for right_master_template.json ... cache=55
+[2026-04-09T12:07:59] Waiting for right_master_template.json ... cache=56
+[2026-04-09T12:08:19] Waiting for right_master_template.json ... cache=57
+[2026-04-09T12:08:39] Waiting for right_master_template.json ... cache=57
+[2026-04-09T12:08:59] Waiting for right_master_template.json ... cache=58
+[2026-04-09T12:09:19] Waiting for right_master_template.json ... cache=59
+[2026-04-09T12:09:19] Step1 complete detected
+[2026-04-09T12:09:19] Running step2_dtw_scoring.py
+[2026-04-09T12:09:20] Running step4_stress_test.py --side RIGHT

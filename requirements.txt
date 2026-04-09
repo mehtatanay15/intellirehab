@@ -1,0 +1,22 @@
+# PhysioAI — Shoulder Abduction MVP
+# Python 3.10+
+
+# Core vision & ML
+ultralytics>=8.3.0       # YOLO11-Pose (includes PyTorch dependency resolution)
+opencv-python>=4.9.0
+numpy>=1.26.0
+
+# Signal processing
+scipy>=1.12.0
+
+# Dynamic Time Warping
+fastdtw>=0.3.4
+
+# Optional: GPU support is handled by PyTorch itself.
+# Install CUDA-enabled PyTorch BEFORE installing this file:
+#
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+#
+# Then install the rest:
+#
+#   pip install -r requirements.txt
